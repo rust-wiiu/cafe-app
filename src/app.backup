@@ -1,0 +1,147 @@
+#![no_std]
+
+use cafe_rs::sys::{
+    coreinit::{foreground, thread},
+    gx2,
+    padscore::{kpad, wpad},
+    proc_ui,
+};
+use core::{ffi::*, ptr};
+
+const SWAP_TIMEOUT: usize = 10;
+
+pub trait Application<Args = ()>: Sized {
+    fn run(mut self) -> Result<(), Error> {
+        self.on_init();
+        self.on_start();
+
+        let mut background = true;
+        loop {
+            let status = cafe_rs::process::handle_system_messages();
+
+            if status == cafe_rs::process::Status::Exit {
+                break;
+            } else if background {
+                // app moved to foreground
+                debug_assert_eq!(status, cafe_rs::process::Status::Foreground);
+                self.on_acquire();
+                background = false;
+            }
+
+            self.update();
+
+            self.sync()?;
+
+            self.render();
+            // cafe::GX2SwapScanBuffers();
+            // cafe::GX2DrawDone();
+
+            if status == proc_ui::Status::Releasing {
+                // cafe::GX2DrawDone();
+                self.on_release();
+                // cafe::GX2SetTVEnable(true);
+                // cafe::GX2SetDRCEnable(true);
+                // cafe::ProcUIDrawDoneRelease();
+                unsafe {
+                    gx2::display::enable_tv(true);
+                    gx2::display::enable_drc(true);
+                    proc_ui::drawing_done();
+                }
+                background = true;
+            }
+        }
+
+        self.on_stop();
+        self.on_deinit();
+
+        Ok(())
+    }
+
+    /// Keep framerate in sync with display.
+    fn sync(&mut self) -> Result<(), Error> {
+        // let mut swap = 0;
+        // let mut flip = 0;
+        // let mut last_flip = 0;
+        // let mut last_vsync = 0;
+
+        // for _ in 0..SWAP_TIMEOUT {
+        //     cafe::GX2GetSwapStatus(&mut swap, &mut flip, &mut last_flip, &mut last_vsync);
+
+        //     if flip >= swap {
+        //         return Ok(());
+        //     }
+
+        //     cafe::GX2WaitForVSync();
+        // }
+        // return Err(Error::SwapTimeout);
+
+        // unsafe {
+        //     thread::sleep(100_000_000);
+        // }
+        cafe_rs::thread::sleep(core::time::Duration::from_secs(1));
+
+        Ok(())
+    }
+
+    /// Application logic
+    ///
+    /// Only called when in foreground.
+    fn update(&mut self);
+
+    /// Rendering graphics
+    ///
+    /// Only called when in foreground.
+    fn render(&mut self);
+
+    /// Called when application moves into the foreground.
+    ///
+    /// All foreground resources are now available.
+    fn on_acquire(&mut self);
+
+    /// Called when application moves into the background.
+    ///
+    /// All foreground resources must not be used or dropped.
+    fn on_release(&mut self);
+
+    /// Called when application starts and after default modules are initialized.
+    ///
+    /// Does nothing by default.
+    fn on_start(&mut self) {}
+
+    /// Called when application exits and before default modules are deinitialized.
+    ///
+    /// Does nothing by default.
+    fn on_stop(&mut self) {}
+
+    /// Only use when overriding default behavior. Use [on_start] instead.
+    fn on_init(&mut self) {
+        cafe_rs::process::init(|| Ok(()));
+        cafe_rs::graphics::init();
+        cafe_rs::gamepad::init(true, true, false);
+    }
+
+    /// Only use when overriding default behavior. Use [on_stop] instead.
+    fn on_deinit(&mut self) {
+        cafe_rs::gamepad::deinit();
+        cafe_rs::graphics::deinit();
+        cafe_rs::process::deinit();
+    }
+}
+
+// static mut APP: Option<*mut (dyn Application + 'static)> = None;
+
+// fn app<'a>() -> &'a mut dyn Application {
+//     unsafe { &mut *APP.expect("App not initialized") }
+// }
+
+#[derive(Debug /* , thiserror::Error*/)]
+pub enum Error {
+    /*#[error(
+        "Flip did not occur after {SWAP_TIMEOUT} vsync periods. Likely indicates GPU hang or very long frame times."
+    )]*/
+    SwapTimeout,
+}
+
+// NOT SURE IF I WANT TO ACTUALLY USE GX2R?!
+
+// Maybe setup exception handling with OSSetExceptionCallbackEx?
