@@ -4,6 +4,8 @@ version = "0.0.0"
 edition = "2024"
 readme = "README.md"
 license-file = "LICENSE"
+description = "Framework for creating homebrew applications"
+repository = "https://github.com/rust-wiiu/cafe-app"
 
 [dependencies]
 cafe-rs = { path = "../cafe-rs" }
