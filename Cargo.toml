@@ -1,8 +1,10 @@
 [package]
 name = "cafe-app"
-version = "0.1.0"
+version = "0.0.0"
 edition = "2024"
+readme = "README.md"
+license-file = "LICENSE"
 
 [dependencies]
 cafe-rs = { path = "../cafe-rs" }
-log = "0.4.32"
+log = "0.4.33"

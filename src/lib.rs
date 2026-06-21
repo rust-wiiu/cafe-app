@@ -1,13 +1,7 @@
 #![no_std]
 
 use cafe_rs::prelude::*;
-use cafe_rs::sys::{
-    coreinit::{foreground, thread},
-    gx2,
-    padscore::{kpad, wpad},
-    proc_ui,
-};
-use core::{ffi::*, ptr};
+use cafe_rs::sys::{gx2, proc_ui};
 
 const SWAP_TIMEOUT: usize = 10;
 
@@ -35,6 +29,10 @@ pub trait Application: Sized {
             gx2::display::enable_drc(true);
         }
 
+        let mut mem1 = None;
+
+        let mut fg = None;
+
         let mut background = true;
         loop {
             let status = cafe_rs::process::handle_system_messages();
@@ -44,6 +42,23 @@ pub trait Application: Sized {
             } else if background {
                 // app moved to foreground
                 debug_assert_eq!(status, cafe_rs::process::Status::Foreground);
+
+                {
+                    mem1 = Some(
+                        cafe::alloc::record::<cafe::alloc::MEM1>(
+                            std::num::NonZero::new(0xFFFF_1234).unwrap(),
+                        )
+                        .unwrap(),
+                    );
+
+                    fg = Some(
+                        cafe::alloc::record::<cafe::alloc::FG>(
+                            std::num::NonZero::new(0xFFFF_1234).unwrap(),
+                        )
+                        .unwrap(),
+                    );
+                }
+
                 log::trace!("on_acquire");
                 app.on_acquire();
                 background = false;
@@ -65,6 +80,14 @@ pub trait Application: Sized {
                 // cafe::GX2DrawDone();
                 log::trace!("on_release");
                 app.on_release();
+
+                {
+                    unsafe {
+                        cafe::alloc::restore(mem1.take().unwrap()).unwrap();
+                        cafe::alloc::restore(fg.take().unwrap()).unwrap();
+                    }
+                }
+
                 // cafe::GX2SetTVEnable(true);
                 // cafe::GX2SetDRCEnable(true);
                 // cafe::ProcUIDrawDoneRelease();
